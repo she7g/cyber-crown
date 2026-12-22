@@ -125,22 +125,78 @@ function describeRank(rank) {
   ].join('\n');
 }
 
-// Creates a clan rank for every Roblox group rank that has none yet, in the order of the Roblox ranks.
-// Returns how many were created and how many were skipped (already linked, same name, or over the limit).
+function importedName(role) {
+  return role.name.trim().slice(0, MAX_NAME_LENGTH) || `Rank ${role.rank}`;
+}
+
+// A clan rank that has the same name as a Roblox group rank but another Roblox ID (the group changed the number) gets
+// only the ID changed: its XP, prefix, roles and auto-rank stay as they are. Returns the moves that can be done and the
+// ones that cannot because another rank, which is not moving, already uses the new ID.
+function planMoves(existing, groupRoles) {
+  const byName = new Map(existing.map((rank) => [rank.name.toLowerCase(), rank]));
+
+  let pending = groupRoles.flatMap((role) => {
+    const rank = byName.get(importedName(role).toLowerCase());
+
+    return rank && rank.robloxRank !== role.rank ? [{ rank, to: role.rank }] : [];
+  });
+
+  const conflicts = [];
+
+  // A move that is refused leaves its rank where it is, which can block another move, so this repeats until it settles.
+  for (;;) {
+    const moving = new Set(pending.map((move) => move.rank.id));
+    const taken = new Map(existing.filter((rank) => rank.robloxRank !== null && !moving.has(rank.id)).map((rank) => [rank.robloxRank, rank]));
+    const refused = pending.filter((move) => taken.has(move.to));
+
+    if (refused.length === 0) break;
+
+    for (const move of refused) conflicts.push({ name: move.rank.name, to: move.to, heldBy: taken.get(move.to).name });
+
+    pending = pending.filter((move) => !refused.includes(move));
+  }
+
+  return { moves: pending, conflicts };
+}
+
+// Brings the clan ranks up to date with the ranks of the Roblox group, in the order of the Roblox ranks:
+//  - a rank with the same name but another Roblox ID only has its ID changed (result.updated);
+//  - a Roblox rank with no clan rank gets a new one (result.created);
+//  - the rest is skipped: already linked, over the limit, or an ID change that another rank blocks (result.conflicts).
 async function importFromRoblox(clan, groupRoles) {
   const existing = await ranksRepo.listRanks(clan.id);
+  const result = { created: 0, updated: [], conflicts: [], skippedLinked: 0, skippedName: 0, skippedLimit: 0 };
+
+  const { moves, conflicts } = planMoves(existing, groupRoles);
+
+  result.conflicts = conflicts;
+
+  if (moves.length > 0) {
+    await ranksRepo.relinkRanks(
+      clan.id,
+      moves.map((move) => ({ rankId: move.rank.id, robloxRank: move.to })),
+    );
+
+    result.updated = moves.map((move) => ({ name: move.rank.name, from: move.rank.robloxRank, to: move.to }));
+
+    for (const move of moves) move.rank.robloxRank = move.to;
+  }
+
+  const justFixed = new Set(moves.map((move) => move.to));
   const linked = new Set(existing.map((rank) => rank.robloxRank).filter((value) => value !== null));
   const names = new Set(existing.map((rank) => rank.name.toLowerCase()));
-  const result = { created: 0, skippedLinked: 0, skippedName: 0, skippedLimit: 0 };
   let total = existing.length;
 
   for (const role of groupRoles) {
-    const name = role.name.trim().slice(0, MAX_NAME_LENGTH) || `Rank ${role.rank}`;
+    const name = importedName(role);
 
-    if (linked.has(role.rank)) {
+    if (justFixed.has(role.rank)) {
+      continue;
+    } else if (linked.has(role.rank)) {
       result.skippedLinked += 1;
     } else if (names.has(name.toLowerCase())) {
-      result.skippedName += 1;
+      // Same name, and its ID could not change: it is in result.conflicts already.
+      continue;
     } else if (total >= MAX_RANKS_PER_CLAN) {
       result.skippedLimit += 1;
     } else {

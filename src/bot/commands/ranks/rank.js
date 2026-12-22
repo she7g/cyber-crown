@@ -129,7 +129,20 @@ async function importRanks(interaction, clan) {
   if (!groupRoles) return reply(interaction, 'Roblox did not find the group of this clan.');
 
   const result = await ranksService.importFromRoblox(clan, groupRoles);
-  const lines = [`Imported **${result.created}** rank(s) from the Roblox group.`];
+  const lines = [`Imported **${result.created}** new rank(s) from the Roblox group.`];
+
+  if (result.updated.length > 0) {
+    const changes = result.updated.map((change) => `${change.name}: ID ${change.from ?? '—'} → ${change.to}`).join(', ');
+
+    lines.push(`Updated the ID of **${result.updated.length}** rank(s), and kept everything else about them: ${changes}.`);
+    lines.push('Run `/bulkupdate` so members get the roles of their rank with the new IDs.');
+  }
+
+  for (const conflict of result.conflicts) {
+    lines.push(
+      `Could not change **${conflict.name}** to ID ${conflict.to}: the rank **${conflict.heldBy}** already uses it. Fix one of them with \`/rank edit\`.`,
+    );
+  }
 
   if (result.skippedLinked > 0) lines.push(`${result.skippedLinked} skipped: already linked to a clan rank.`);
   if (result.skippedName > 0) lines.push(`${result.skippedName} skipped: a rank with the same name already exists.`);
@@ -204,7 +217,7 @@ module.exports = {
         ),
     )
     .addSubcommand((subcommand) =>
-      subcommand.setName('import').setDescription('Creates the ranks of the Roblox group that are missing here.'),
+      subcommand.setName('import').setDescription('Creates missing ranks from the Roblox group, and updates the ID of ranks with the same name.'),
     ),
 
   // Suggests the clan's ranks while the user types the "rank" option. The chosen value is the rank ID.

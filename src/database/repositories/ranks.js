@@ -158,4 +158,32 @@ async function moveRank(clanId, rankId, direction) {
   }
 }
 
-module.exports = { DuplicateRankError, listRanks, getRank, createRank, updateRank, deleteRank, setRankRoles, moveRank };
+// Changes the Roblox ID of several ranks at once, all or nothing. changes = [{ rankId, robloxRank }]. The IDs are cleared
+// first and set after, so ranks that shift or swap IDs never clash with each other halfway through (the ID is unique in a
+// clan). Only the ID changes: the XP, prefix, roles and position of each rank stay.
+async function relinkRanks(clanId, changes) {
+  if (changes.length === 0) return;
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    await client.query('UPDATE clan_ranks SET roblox_rank = NULL WHERE clan_id = $1 AND id = ANY($2::uuid[])', [
+      clanId,
+      changes.map((change) => change.rankId),
+    ]);
+
+    for (const { rankId, robloxRank } of changes) {
+      await client.query('UPDATE clan_ranks SET roblox_rank = $3 WHERE clan_id = $1 AND id = $2', [clanId, rankId, robloxRank]);
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw mapError(error);
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { DuplicateRankError, listRanks, getRank, createRank, updateRank, relinkRanks, deleteRank, setRankRoles, moveRank };
