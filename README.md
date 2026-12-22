@@ -42,6 +42,12 @@ We welcome community contributions! Whether you want to improve the Anti-Nuke he
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
 
+## 💻 How to utilize
+
+- Run `npm run migrate` to migrate the database then
+- Run `npm run deploy` to deploy the commands then
+- Run `npm run dev` to initialize the services(web, bot and connection to the database)
+
 ## 📜 License
 
 Distributed under the MIT License. See `LICENSE` for more information.
