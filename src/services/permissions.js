@@ -29,16 +29,31 @@ function getPermission(key) {
   return BY_KEY.get(key) ?? null;
 }
 
-// grants: [{ subjectType: 'role' | 'user', subjectId }]. Allowed when the user, or any of their roles, has a grant.
+// grants: [{ subjectType: 'role' | 'user' | 'rank', subjectId }]. Allowed when the user, or any of their roles, has a grant.
+// Grants to clan ranks need the person's Roblox rank, so they are checked apart (services/rankPermissions.js).
 function isAllowed(grants, userId, roleIds) {
-  return grants.some((grant) => (grant.subjectType === 'user' ? grant.subjectId === userId : roleIds.includes(grant.subjectId)));
+  return grants.some((grant) => {
+    if (grant.subjectType === 'user') return grant.subjectId === userId;
+
+    return grant.subjectType === 'role' && roleIds.includes(grant.subjectId);
+  });
 }
 
-// Mentions for a list of grants, or a fallback when nobody was granted the permission.
-function describeGrants(grants, empty = 'Owner only') {
-  if (grants.length === 0) return empty;
+// Mentions of the roles and members, and the names of the ranks, that have a permission. rankNames maps a rank ID to the
+// name to show; a rank that no longer exists is left out. The fallback is shown when nobody is left.
+function describeGrants(grants, empty = 'Owner only', rankNames = new Map()) {
+  const parts = grants.flatMap((grant) => {
+    if (grant.subjectType === 'role') return [`<@&${grant.subjectId}>`];
+    if (grant.subjectType === 'user') return [`<@${grant.subjectId}>`];
 
-  const text = grants.map((grant) => (grant.subjectType === 'role' ? `<@&${grant.subjectId}>` : `<@${grant.subjectId}>`)).join(' ');
+    const name = rankNames.get(grant.subjectId);
+
+    return name ? [`**${name}**`] : [];
+  });
+
+  if (parts.length === 0) return empty;
+
+  const text = parts.join(' ');
 
   return text.length > 1000 ? `${text.slice(0, 997)}…` : text;
 }
