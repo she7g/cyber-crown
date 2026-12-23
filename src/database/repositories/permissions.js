@@ -23,23 +23,25 @@ async function getGrantsFor(clanId, permissions) {
   return rows.map(toGrant);
 }
 
-// Replaces everything granted for one permission with the given roles and users.
-async function replaceGrants(clanId, permission, { roleIds, userIds }) {
+// Replaces the grants of some subject types of one permission with the given ones, all or nothing.
+// subjects = [{ type: 'role' | 'user' | 'rank', id }].
+async function replaceOfTypes(clanId, permission, types, subjects) {
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
-    await client.query('DELETE FROM permission_grants WHERE clan_id = $1 AND permission = $2', [clanId, permission]);
+    await client.query('DELETE FROM permission_grants WHERE clan_id = $1 AND permission = $2 AND subject_type = ANY($3::text[])', [
+      clanId,
+      permission,
+      types,
+    ]);
 
-    const types = [...roleIds.map(() => 'role'), ...userIds.map(() => 'user')];
-    const ids = [...roleIds, ...userIds];
-
-    if (ids.length > 0) {
+    if (subjects.length > 0) {
       await client.query(
         `INSERT INTO permission_grants (clan_id, permission, subject_type, subject_id)
          SELECT $1, $2, t.subject_type, t.subject_id
          FROM unnest($3::text[], $4::text[]) AS t(subject_type, subject_id)`,
-        [clanId, permission, types, ids],
+        [clanId, permission, subjects.map((subject) => subject.type), subjects.map((subject) => subject.id)],
       );
     }
 
@@ -52,8 +54,21 @@ async function replaceGrants(clanId, permission, { roleIds, userIds }) {
   }
 }
 
+// Replaces the roles and members granted a permission. The clan ranks granted it stay.
+function replaceGrants(clanId, permission, { roleIds, userIds }) {
+  return replaceOfTypes(clanId, permission, ['role', 'user'], [
+    ...roleIds.map((id) => ({ type: 'role', id })),
+    ...userIds.map((id) => ({ type: 'user', id })),
+  ]);
+}
+
+// Replaces the clan ranks granted a permission. The roles and members granted it stay.
+function replaceRankGrants(clanId, permission, rankIds) {
+  return replaceOfTypes(clanId, permission, ['rank'], rankIds.map((id) => ({ type: 'rank', id })));
+}
+
 async function clearGrants(clanId, permission) {
   await pool.query('DELETE FROM permission_grants WHERE clan_id = $1 AND permission = $2', [clanId, permission]);
 }
 
-module.exports = { listGrants, getGrantsFor, replaceGrants, clearGrants };
+module.exports = { listGrants, getGrantsFor, replaceGrants, replaceRankGrants, clearGrants };

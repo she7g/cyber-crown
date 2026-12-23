@@ -1,11 +1,14 @@
 const { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } = require('discord.js');
 const permissionsRepo = require('../../../database/repositories/permissions');
+const ranksRepo = require('../../../database/repositories/ranks');
 const { PERMISSIONS, getPermission, describeGrants } = require('../../../services/permissions');
+const { rankLabel } = require('../../../services/experience');
 const { resolveOwnedClan } = require('../../resolveClan');
 const { buildPermissionPanel } = require('../../panels/permissionPanel');
 
 async function list(interaction, clan) {
   const grants = await permissionsRepo.listGrants(clan.id);
+  const rankNames = new Map((await ranksRepo.listRanks(clan.id)).map((rank) => [rank.id, rankLabel(rank)]));
 
   const embed = new EmbedBuilder()
     .setColor(0x5865f2)
@@ -14,7 +17,7 @@ async function list(interaction, clan) {
     .addFields(
       PERMISSIONS.map((permission) => ({
         name: permission.active ? permission.key : `${permission.key} (not used yet)`,
-        value: describeGrants(grants.filter((grant) => grant.permission === permission.key)),
+        value: describeGrants(grants.filter((grant) => grant.permission === permission.key), 'Owner only', rankNames),
         inline: true,
       })),
     );
@@ -25,9 +28,10 @@ async function list(interaction, clan) {
 async function edit(interaction, clan) {
   const permission = getPermission(interaction.options.getString('permission', true));
   const grants = await permissionsRepo.getGrantsFor(clan.id, [permission.key]);
+  const ranks = await ranksRepo.listRanks(clan.id);
 
   return interaction.reply({
-    ...buildPermissionPanel(permission, grants, interaction.guild),
+    ...buildPermissionPanel(permission, grants, interaction.guild, ranks),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -45,7 +49,7 @@ module.exports = {
     .addSubcommand((subcommand) =>
       subcommand
         .setName('edit')
-        .setDescription('Pick the roles and members who have a permission.')
+        .setDescription('Pick the roles, members and clan ranks who have a permission.')
         .addStringOption((option) =>
           option
             .setName('permission')

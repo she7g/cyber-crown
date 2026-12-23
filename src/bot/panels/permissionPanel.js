@@ -4,17 +4,21 @@ const {
   ButtonStyle,
   EmbedBuilder,
   MentionableSelectMenuBuilder,
+  StringSelectMenuBuilder,
 } = require('discord.js');
+const { rankLabel } = require('../../services/experience');
 
 const MAX_SUBJECTS = 25;
 
-// The message shown by /permissions edit: who holds the permission, a picker for roles and members,
-// and a button to clear everything. Picking replaces the whole list.
-function buildPermissionPanel(permission, grants, guild) {
+// The message shown by /permissions edit: who holds the permission, a picker for roles and members, a picker for clan
+// ranks, and a button to clear everything. Each picker replaces its own part of the list.
+function buildPermissionPanel(permission, grants, guild, ranks) {
   const roleIds = grants
     .filter((grant) => grant.subjectType === 'role' && guild.roles.cache.has(grant.subjectId))
     .map((grant) => grant.subjectId);
   const userIds = grants.filter((grant) => grant.subjectType === 'user').map((grant) => grant.subjectId);
+  const grantedRankIds = new Set(grants.filter((grant) => grant.subjectType === 'rank').map((grant) => grant.subjectId));
+  const grantedRanks = ranks.filter((rank) => grantedRankIds.has(rank.id));
 
   const embed = new EmbedBuilder()
     .setColor(0x5865f2)
@@ -23,8 +27,9 @@ function buildPermissionPanel(permission, grants, guild) {
     .addFields(
       { name: 'Roles', value: roleIds.length > 0 ? roleIds.map((id) => `<@&${id}>`).join(' ') : 'None', inline: true },
       { name: 'Members', value: userIds.length > 0 ? userIds.map((id) => `<@${id}>`).join(' ') : 'None', inline: true },
+      { name: 'Clan ranks', value: grantedRanks.length > 0 ? grantedRanks.map(rankLabel).join(', ').slice(0, 1024) : 'None', inline: true },
     )
-    .setFooter({ text: `The clan owner always has every permission. Up to ${MAX_SUBJECTS} roles and members.` });
+    .setFooter({ text: 'The clan owner always has every permission. A rank counts for whoever has it in the Roblox group (linked with /link).' });
 
   const picker = new MentionableSelectMenuBuilder()
     .setCustomId(`perm:set:${permission.key}`)
@@ -38,16 +43,38 @@ function buildPermissionPanel(permission, grants, guild) {
   if (shownRoles.length > 0) picker.addDefaultRoles(...shownRoles);
   if (shownUsers.length > 0) picker.addDefaultUsers(...shownUsers);
 
+  const rows = [new ActionRowBuilder().addComponents(picker)];
+
+  // A select menu needs at least one option, so there is none when the clan has no ranks.
+  if (ranks.length > 0) {
+    const options = ranks.slice(0, MAX_SUBJECTS).map((rank) => ({
+      label: rankLabel(rank).slice(0, 100),
+      value: rank.id,
+      description: rank.robloxRank === null ? 'Not linked to a Roblox rank, so nobody has it' : `Roblox rank ${rank.robloxRank}`,
+      default: grantedRankIds.has(rank.id),
+    }));
+
+    rows.push(
+      new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`perm:ranks:${permission.key}`)
+          .setPlaceholder('Select the clan ranks that can do this')
+          .setMinValues(0)
+          .setMaxValues(options.length)
+          .addOptions(options),
+      ),
+    );
+  }
+
   const clear = new ButtonBuilder()
     .setCustomId(`perm:clear:${permission.key}`)
     .setLabel('Clear all')
     .setStyle(ButtonStyle.Danger)
     .setDisabled(grants.length === 0);
 
-  return {
-    embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(picker), new ActionRowBuilder().addComponents(clear)],
-  };
+  rows.push(new ActionRowBuilder().addComponents(clear));
+
+  return { embeds: [embed], components: rows };
 }
 
 module.exports = { buildPermissionPanel };
