@@ -115,11 +115,28 @@ async function getPanelData(clan, rankId) {
   return { rank: ranks[index], index, total: ranks.length };
 }
 
-function describeRank(rank) {
+// All the ranks of a clan are listed in one message, and Discord limits its size, so only a few roles are written per rank.
+const MAX_ROLES_SHOWN = 5;
+
+// The roles a rank gives, as mentions. Mentions inside an embed do not ping anyone.
+function describeRoles(roleIds) {
+  if (roleIds.length === 0) return 'none';
+
+  const shown = roleIds.slice(0, MAX_ROLES_SHOWN).map((id) => `<@&${id}>`).join(', ');
+
+  return roleIds.length > MAX_ROLES_SHOWN ? `${shown} +${roleIds.length - MAX_ROLES_SHOWN} more` : shown;
+}
+
+// The name the clan gives to its points, written as a label: "experience" becomes "Experience".
+function pointsName(label) {
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : 'XP';
+}
+
+function describeRank(rank, pointsLabel) {
   return [
     `ID: ${rank.robloxRank ?? '—'}`,
-    `XP: ${rank.xp}`,
-    `Roles: ${rank.roleIds.length} bound`,
+    `${pointsName(pointsLabel)}: ${rank.xp}`,
+    `Roles: ${describeRoles(rank.roleIds)}`,
     `Prefix: ${rank.prefix ?? 'N/A'}`,
     `Auto-rank: ${rank.autoRank ? 'enabled' : 'disabled'}`,
   ].join('\n');
@@ -228,4 +245,5 @@ module.exports = {
   moveRank,
   getPanelData,
   describeRank,
+  pointsName,
 };
