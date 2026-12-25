@@ -34,7 +34,7 @@ module.exports = {
 
       const { rank, index, total } = await ranksService.getPanelData(clan, rankId);
 
-      return interaction.update(buildRankPanel(rank, { index, total }, interaction.guild));
+      return interaction.update(buildRankPanel(rank, { index, total }, interaction.guild, clan.pointsLabel));
     } catch (caught) {
       if (caught instanceof ranksService.RankError) return deny(interaction, caught.message);
       throw caught;

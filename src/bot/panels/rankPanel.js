@@ -5,12 +5,13 @@ const {
   EmbedBuilder,
   RoleSelectMenuBuilder,
 } = require('discord.js');
+const { pointsName } = require('../../services/ranks');
 
 const MAX_ROLES = 25;
 
 // The message shown by /rank edit: the rank details, a picker for the roles it gives and buttons to
 // change its place in the order. { index, total } say where the rank sits in the list (index starts at 0).
-function buildRankPanel(rank, { index, total }, guild) {
+function buildRankPanel(rank, { index, total }, guild, pointsLabel) {
   const roleIds = rank.roleIds.filter((id) => guild.roles.cache.has(id)).slice(0, MAX_ROLES);
 
   const embed = new EmbedBuilder()
@@ -18,7 +19,7 @@ function buildRankPanel(rank, { index, total }, guild) {
     .setTitle(`Rank: ${rank.name}`)
     .addFields(
       { name: 'Roblox rank ID', value: rank.robloxRank === null ? 'Not linked' : String(rank.robloxRank), inline: true },
-      { name: 'XP', value: String(rank.xp), inline: true },
+      { name: pointsName(pointsLabel), value: String(rank.xp), inline: true },
       { name: 'Prefix', value: rank.prefix ?? 'None', inline: true },
       { name: 'Auto-rank', value: rank.autoRank ? 'Enabled' : 'Disabled', inline: true },
       { name: 'Position', value: `${index + 1} of ${total}`, inline: true },

@@ -28,7 +28,7 @@ async function replyWithPanel(interaction, clan, rankId, content) {
 
   return interaction.reply({
     content,
-    ...buildRankPanel(rank, { index, total }, interaction.guild),
+    ...buildRankPanel(rank, { index, total }, interaction.guild, clan.pointsLabel),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -94,7 +94,7 @@ async function list(interaction, clan) {
     .addFields(
       ranks.map((rank) => ({
         name: `${rank.name}${rank.autoRank ? '' : ' 🔒'}`,
-        value: ranksService.describeRank(rank),
+        value: ranksService.describeRank(rank, clan.pointsLabel),
         inline: true,
       })),
     );
