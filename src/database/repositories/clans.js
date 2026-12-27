@@ -41,6 +41,9 @@ function toClan(row) {
     antinukeWindowMinutes: row.antinuke_window_minutes,
     apiScopes: row.api_scopes,
     eventsRoleId: row.events_role_id,
+    pointsEmoji: row.points_emoji,
+    reasonRequired: row.reason_required,
+    minAccountAgeDays: row.min_account_age_days,
     createdAt: row.created_at,
   };
 }
@@ -252,6 +255,18 @@ async function moveToGuild(clanId, newGuildId) {
   }
 }
 
+// The columns the Modify buttons of /clan info can change. The column name goes into the SQL, so only these are accepted.
+const PANEL_COLUMNS = new Set(['points_label', 'points_emoji', 'reason_required', 'log_channel_id', 'min_account_age_days']);
+
+// Saves one setting. A null value clears it.
+async function setSetting(clanId, column, value) {
+  if (!PANEL_COLUMNS.has(column)) throw new Error(`Unknown clan setting: ${column}`);
+
+  const { rows } = await pool.query(`UPDATE clans SET ${column} = $2 WHERE id = $1 RETURNING *`, [clanId, value]);
+
+  return toClan(rows[0]);
+}
+
 module.exports = {
   DuplicateGroupError,
   GuildHasClanError,
@@ -269,4 +284,5 @@ module.exports = {
   setAntinuke,
   setApiScopes,
   moveToGuild,
+  setSetting,
 };

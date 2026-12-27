@@ -66,6 +66,7 @@ async function getUserProfile(userId) {
     name: user.name,
     displayName: user.displayName,
     description: user.description ?? '',
+    created: user.created,
   };
 }
 
@@ -138,6 +139,23 @@ async function getGroup(groupId) {
   };
 }
 
+// The icon of a group, or null when it is not available. It is only cosmetic, so failures are ignored.
+async function getGroupIcon(groupId) {
+  try {
+    const response = await fetch(`https://thumbnails.roblox.com/v1/groups/icons?groupIds=${groupId}&size=150x150&format=Png`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (!response.ok) return null;
+
+    const image = (await response.json()).data?.[0];
+
+    return image?.state === 'Completed' ? image.imageUrl : null;
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   RobloxApiError,
   getUserByUsername,
@@ -147,4 +165,5 @@ module.exports = {
   getGroupRank,
   getGroupRoles,
   getGroup,
+  getGroupIcon,
 };

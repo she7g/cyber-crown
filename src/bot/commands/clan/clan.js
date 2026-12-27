@@ -1,9 +1,11 @@
 const { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 const clans = require('../../../database/repositories/clans');
-const { isBotOwner, isClanOwner, ownerIdOf } = require('../../permissions');
+const { isBotOwner, isClanOwner, hasAnyPermission } = require('../../permissions');
 const { resolveClan } = require('../../resolveClan');
 const groupOwnership = require('../../../services/groupOwnership');
 const { buildClanDataPanel } = require('../../panels/clanDataPanel');
+const moderationLog = require('../../../services/moderationLog');
+const { renderClanPanel } = require('../../clanPanelData');
 
 const KEY_WARNING =
   'Store this key somewhere safe (for example in the Roblox Secrets Store). It will not be shown again.';
@@ -91,21 +93,16 @@ async function transfer(interaction) {
   );
 }
 
+// The panel with the settings of the clan. Who has clan.manage (and is not suspended) also gets the Modify buttons.
 async function info(interaction, clan) {
-  const createdAt = Math.floor(clan.createdAt.getTime() / 1000);
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  return reply(
-    interaction,
-    [
-      `**${clan.name}**`,
-      `Clan ID: \`${clan.id}\``,
-      `Owner: <@${ownerIdOf(clan)}>`,
-      `Roblox group: ${clan.robloxGroupId}`,
-      `Universe: ${clan.robloxUniverseId ?? 'not set'}`,
-      `Points label: ${clan.pointsLabel}`,
-      `Created: <t:${createdAt}:F>`,
-    ].join('\n'),
-  );
+  const canManage =
+    isClanOwner(clan, interaction.user.id) ||
+    ((await hasAnyPermission(interaction, clan, ['clan.manage'])) &&
+      !(await moderationLog.getSuspension(clan.id, interaction.user.id)));
+
+  return interaction.editReply(await renderClanPanel(clan, interaction.guild, { canManage }));
 }
 
 async function regenerateKey(interaction, clan) {
@@ -186,7 +183,7 @@ module.exports = {
         ),
     )
     .addSubcommand((subcommand) =>
-      subcommand.setName('info').setDescription('Owner only: show the details of this clan.'),
+      subcommand.setName('info').setDescription('Shows the clan and its settings.'),
     )
     .addSubcommand((subcommand) =>
       subcommand
@@ -243,6 +240,8 @@ module.exports = {
     const { clan, error } = await resolveClan(interaction);
 
     if (error) return reply(interaction, error);
+    // Everyone can see the info panel. Its Modify buttons are only there for who may change the settings.
+    if (subcommand === 'info') return handlers.info(interaction, clan);
     if (!isClanOwner(clan, interaction.user.id)) return reply(interaction, 'Only the clan owner can use this command.');
 
     return handlers[subcommand](interaction, clan);

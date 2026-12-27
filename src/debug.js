@@ -47,6 +47,9 @@ function withDebug(options) {
 
   if (!store || store.notes.length === 0) return options;
 
+  // Messages made of components (like /clan info) cannot carry text.
+  if (options?.flags & 32768) return options;
+
   const block = formatBlock(store.notes);
 
   store.notes.length = 0;

@@ -2,6 +2,7 @@ const clansRepo = require('../database/repositories/clans');
 const moderationLog = require('../services/moderationLog');
 const { hasAnyPermission, isClanOwner } = require('./permissions');
 const { notifyAntiNuke } = require('./antiNukeAlerts');
+const { isReasonMissing } = require('./reasonRequired');
 
 const SUSPENDED_MESSAGE = 'Your moderator permissions are suspended in this clan. Ask the clan owner to lift it.';
 const BLOCKED_MESSAGE =
@@ -43,6 +44,10 @@ async function resolveClanWithPermission(interaction, permissions) {
   if (!(await hasAnyPermission(interaction, clan, permissions))) {
     const needed = permissions.map((permission) => `\`${permission}\``).join(' or ');
     return { error: `You do not have permission to use this. Required: ${needed}.` };
+  }
+
+  if (clan.reasonRequired && isReasonMissing(interaction)) {
+    return { error: 'This clan requires a reason. Fill the `reason` option and try again.' };
   }
 
   if (isClanOwner(clan, interaction.user.id)) return result;

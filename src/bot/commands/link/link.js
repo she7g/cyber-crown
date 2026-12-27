@@ -13,7 +13,7 @@ async function clanContext(interaction) {
 
   const guildClans = await clansRepo.findByGuild(interaction.guildId);
 
-  return guildClans.length === 1 ? { clanId: guildClans[0].id } : {};
+  return guildClans.length === 1 ? { clanId: guildClans[0].id, minAccountAgeDays: guildClans[0].minAccountAgeDays } : {};
 }
 
 async function start(interaction) {

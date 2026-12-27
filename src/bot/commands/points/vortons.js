@@ -86,7 +86,7 @@ module.exports = {
         .setURL(`https://www.roblox.com/users/${target.robloxUserId}/profile`)
         .setDescription(
           buildDescription({
-            pointsLabel: clan.pointsLabel,
+            pointsLabel: clan.pointsEmoji ? `${clan.pointsEmoji} ${clan.pointsLabel}` : clan.pointsLabel,
             points: balance.approved,
             pending: balance.pending,
             progress,

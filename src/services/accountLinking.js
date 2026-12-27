@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const links = require('../database/repositories/accountLinks');
 const blacklistRepo = require('../database/repositories/blacklist');
 const roblox = require('./roblox');
+const { isOldEnough } = require('./clanSettings');
 
 const CODE_WORD_COUNT = 5;
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -77,7 +78,7 @@ async function startLinking(discordId, robloxUsername, { clanId } = {}) {
 }
 
 // Step 2: check that the code is in the profile description. Only the profile owner can put it there.
-async function confirmLinking(discordId, { clanId } = {}) {
+async function confirmLinking(discordId, { clanId, minAccountAgeDays } = {}) {
   const pending = await links.getVerification(discordId);
 
   if (!pending) {
@@ -98,6 +99,11 @@ async function confirmLinking(discordId, { clanId } = {}) {
 
   if (!profile) {
     throw new LinkError('That Roblox account no longer exists or is unavailable.');
+  }
+
+  // The clan of this server can require accounts to have a minimum age.
+  if (!isOldEnough(profile.created, minAccountAgeDays)) {
+    throw new LinkError(`This Roblox account is too new for this clan. It must be at least ${minAccountAgeDays} days old.`);
   }
 
   if (!profile.description.toLowerCase().includes(pending.code)) {
