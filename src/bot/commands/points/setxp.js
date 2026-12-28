@@ -1,14 +1,12 @@
 const { InteractionContextType, MessageFlags, SlashCommandBuilder } = require('discord.js');
-const moderation = require('../../../services/moderation');
-const moderationLog = require('../../../services/moderationLog');
-const points = require('../../../services/points');
-const { resolveRobloxTarget } = require('../../../services/rankChanges');
+const xpChanges = require('../../../services/xpChanges');
 const { isClanOwner } = require('../../permissions');
 const { resolveClanWithPermission } = require('../../resolveClan');
 const { runAutoPromotion } = require('../../autoPromotion');
+const { notifyAntiNuke } = require('../../antiNukeAlerts');
 
 function reply(interaction, content) {
-  if (interaction.deferred || interaction.replied) return interaction.editReply({ content });
+  if (interaction.deferred || interaction.replied) return interaction.editReply({ content, allowedMentions: { parse: [] } });
 
   return interaction.reply({ content, flags: MessageFlags.Ephemeral });
 }
@@ -16,15 +14,21 @@ function reply(interaction, content) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('setxp')
-    .setDescription("Sets a player's XP (approved points) to an exact value.")
+    .setDescription('Adds, removes or sets the XP of one or more players.')
     .setContexts(InteractionContextType.Guild)
-    .addIntegerOption((option) =>
-      option.setName('xp').setDescription('The new XP of the player.').setRequired(true).setMinValue(0).setMaxValue(1000000),
+    .addStringOption((option) =>
+      option.setName('users').setDescription('Roblox usernames or Discord mentions, separated by spaces.').setRequired(true).setMaxLength(1000),
     )
     .addStringOption((option) =>
-      option.setName('username').setDescription('Roblox username. Give this or a Discord user.').setMinLength(3).setMaxLength(20),
+      option
+        .setName('action')
+        .setDescription('The action you would like to perform.')
+        .setRequired(true)
+        .addChoices({ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' }, { name: 'set', value: 'set' }),
     )
-    .addUserOption((option) => option.setName('user').setDescription('Or a Discord user who linked their Roblox account.'))
+    .addIntegerOption((option) =>
+      option.setName('xp').setDescription('The amount of XP.').setRequired(true).setMinValue(0).setMaxValue(xpChanges.MAX_XP),
+    )
     .addStringOption((option) => option.setName('reason').setDescription('Why. Saved in the logs.').setMaxLength(200)),
 
   async execute(interaction) {
@@ -32,52 +36,33 @@ module.exports = {
 
     if (error) return reply(interaction, error);
 
-    // Checking the player asks Roblox, which can be slow.
+    // Each player is checked with Roblox, which can take a while.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const xp = interaction.options.getInteger('xp', true);
-    const reason = interaction.options.getString('reason') ?? undefined;
-    const username = interaction.options.getString('username');
-    const discordUser = interaction.options.getUser('user');
+    const { targets, invalid } = xpChanges.parseUsers(interaction.options.getString('users', true));
 
     try {
-      const executor = { discordId: interaction.user.id, isOwner: isClanOwner(clan, interaction.user.id) };
-      const target = await resolveRobloxTarget({ username: username ? username.trim() : undefined, discordUserId: discordUser ? discordUser.id : undefined });
-
-      // Like the other moderation commands: you cannot change the XP of someone who ranks above you, or your own.
-      await moderation.assertCanModerate({ clan, executor, targetRobloxId: target.id });
-
-      const result = await points.setBalance({ clan, robloxUserId: Number(target.id), xp, reason, reviewer: interaction.user.id });
-
-      if (!result.changed) {
-        return await reply(interaction, `**${target.name}** already has ${result.current} ${clan.pointsLabel}. Nothing changed.`);
-      }
-
-      await moderationLog.record({
+      const { results, increased, verdict } = await xpChanges.changeMany({
         clan,
-        actorId: interaction.user.id,
-        action: 'xp.set',
-        target: `${target.name} (${target.id})`,
-        details: `${result.previous} → ${result.current} ${clan.pointsLabel}${reason ? ` • ${reason}` : ''}`,
+        executor: { discordId: interaction.user.id, isOwner: isClanOwner(clan, interaction.user.id) },
+        targets,
+        action: interaction.options.getString('action', true),
+        amount: interaction.options.getInteger('xp', true),
+        reason: interaction.options.getString('reason')?.trim() || undefined,
       });
 
+      if (verdict?.newlySuspended) await notifyAntiNuke(interaction.client, clan, interaction.user.id, verdict.reason);
+
       // More XP can reach the next rank, so the automatic promotion that follows released points runs too.
-      if (result.current > result.previous) {
-        await runAutoPromotion(interaction.client, clan, { entries: [{ robloxUserId: Number(target.id) }] });
+      if (increased.length > 0) {
+        await runAutoPromotion(interaction.client, clan, { entries: increased.map((robloxUserId) => ({ robloxUserId })) });
       }
 
-      return await reply(
-        interaction,
-        [
-          `**${target.name}** now has **${result.current} ${clan.pointsLabel}** (it was ${result.previous}).`,
-          result.current > result.previous ? 'If that reached the XP of the next rank, they were promoted automatically.' : null,
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      );
+      return await reply(interaction, xpChanges.summarize({ results, invalid, pointsLabel: clan.pointsLabel }));
     } catch (caught) {
-      if (caught instanceof moderation.ModerationError || caught instanceof points.PointsError) return reply(interaction, caught.message);
-      throw caught;
+      if (!(caught instanceof xpChanges.XpChangeError)) throw caught;
+
+      return reply(interaction, invalid.length > 0 ? `${caught.message}\nNot understood: ${invalid.slice(0, 10).join(' ').slice(0, 200)}` : caught.message);
     }
   },
 };

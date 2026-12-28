@@ -120,7 +120,7 @@ async function getBalance(clanId, robloxUserId) {
 // Sets the approved points of a player to an exact value, by recording the difference as an approved batch with one
 // entry (negative when the points go down). It runs in one transaction, one adjustment at a time per player, so the
 // difference is worked out from the real balance. Returns { previous, current, changed }.
-async function setApprovedBalance({ clanId, robloxUserId, target, reason, reviewer }) {
+async function setApprovedBalance({ clanId, robloxUserId, target, delta, max, reason, reviewer }) {
   const client = await pool.connect();
 
   try {
@@ -136,7 +136,9 @@ async function setApprovedBalance({ clanId, robloxUserId, target, reason, review
     );
 
     const previous = Number(rows[0].approved);
-    const difference = target - previous;
+    // With a delta (add or remove) the goal comes from the real balance, inside the same lock, and stays from 0 to max.
+    const goal = delta === undefined ? target : Math.min(Math.max(previous + delta, 0), max);
+    const difference = goal - previous;
 
     if (difference !== 0) {
       const batch = await client.query(
@@ -156,7 +158,7 @@ async function setApprovedBalance({ clanId, robloxUserId, target, reason, review
 
     await client.query('COMMIT');
 
-    return { previous, current: target, changed: difference !== 0 };
+    return { previous, current: goal, changed: difference !== 0 };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
