@@ -1,7 +1,9 @@
-const { EmbedBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
+const { EmbedBuilder, MessageFlags } = require('discord.js');
 const points = require('../../services/points');
 const pointsRepo = require('../../database/repositories/points');
 const clansRepo = require('../../database/repositories/clans');
+const moderationLog = require('../../services/moderationLog');
+const { hasAnyPermission, isClanOwner } = require('../permissions');
 const { COLORS, announceApproval } = require('../pointsReview');
 const { runAutoPromotion } = require('../autoPromotion');
 
@@ -11,17 +13,12 @@ function deny(interaction, content) {
   return interaction.reply({ content, flags: MessageFlags.Ephemeral });
 }
 
-function hasRole(member, roleId) {
-  if (!member || !roleId) return false;
+// Reviewing needs the smartlog.review permission (the clan owner always has it), and not being suspended.
+async function canReview(interaction, clan) {
+  if (!(await hasAnyPermission(interaction, clan, ['smartlog.review']))) return false;
+  if (isClanOwner(clan, interaction.user.id)) return true;
 
-  // Depending on the cache, member.roles is a list of IDs or a role manager.
-  return Array.isArray(member.roles) ? member.roles.includes(roleId) : member.roles.cache.has(roleId);
-}
-
-// Administrators and members with the clan's reviewer role can review points.
-function canReview(interaction, clan) {
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))
-    || hasRole(interaction.member, clan.reviewerRoleId);
+  return !(await moderationLog.getSuspension(clan.id, interaction.user.id));
 }
 
 module.exports = {
@@ -39,7 +36,7 @@ module.exports = {
 
     if (!batch || !clan) return deny(interaction, 'This batch no longer exists.');
     if (interaction.guildId !== clan.discordGuildId) return deny(interaction, 'This batch belongs to another server.');
-    if (!canReview(interaction, clan)) return deny(interaction, 'You are not allowed to review points for this clan.');
+    if (!(await canReview(interaction, clan))) return deny(interaction, 'You need the `smartlog.review` permission to review points.');
 
     let reviewed;
 

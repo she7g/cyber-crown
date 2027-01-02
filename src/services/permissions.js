@@ -22,6 +22,8 @@ const PERMISSIONS = [
   { key: 'xp.set', active: true, description: "Set a player's XP with /setxp." },
   { key: 'pending.manage', active: true, description: 'Accept and decline join requests of the Roblox group with /pending.' },
   { key: 'clan.manage', active: true, description: 'Change the clan settings with the Modify buttons of /clan info.' },
+  { key: 'smartlog.review', active: true, description: 'Release or reject the pending points of the smartlog.' },
+  { key: 'smartlog.manage', active: true, description: 'Turn the smartlog on or off and choose its channel with /smartlog config.' },
 ];
 
 const BY_KEY = new Map(PERMISSIONS.map((permission) => [permission.key, permission]));

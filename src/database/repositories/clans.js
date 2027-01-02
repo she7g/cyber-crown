@@ -44,6 +44,7 @@ function toClan(row) {
     pointsEmoji: row.points_emoji,
     reasonRequired: row.reason_required,
     minAccountAgeDays: row.min_account_age_days,
+    smartlogEnabled: row.smartlog_enabled,
     createdAt: row.created_at,
   };
 }
@@ -255,8 +256,18 @@ async function moveToGuild(clanId, newGuildId) {
   }
 }
 
-// The columns the Modify buttons of /clan info can change. The column name goes into the SQL, so only these are accepted.
-const PANEL_COLUMNS = new Set(['points_label', 'points_emoji', 'reason_required', 'log_channel_id', 'min_account_age_days']);
+// The columns /clan info and /smartlog config can change. The column name goes into the SQL, so only these are accepted.
+const PANEL_COLUMNS = new Set([
+  'points_label',
+  'points_emoji',
+  'reason_required',
+  'log_channel_id',
+  'announce_channel_id',
+  'events_role_id',
+  'min_account_age_days',
+  'review_channel_id',
+  'smartlog_enabled',
+]);
 
 // Saves one setting. A null value clears it.
 async function setSetting(clanId, column, value) {

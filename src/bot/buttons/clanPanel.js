@@ -9,7 +9,9 @@ const MODALS = {
   emoji: { title: 'XP Emoji', label: 'One emoji, or off to remove it', max: 64, current: (clan) => clan.pointsEmoji ?? '' },
   age: { title: 'Minimum Account Age', label: 'Days (0 turns it off)', max: 4, current: (clan) => String(clan.minAccountAgeDays ?? 0) },
 };
-const ACTIONS = new Set([...Object.keys(MODALS), 'reason', 'channel']);
+// The lines edited with a menu under them instead of a window.
+const MENU_ACTIONS = ['channel', 'announce', 'events'];
+const ACTIONS = new Set([...Object.keys(MODALS), 'reason', ...MENU_ACTIONS]);
 
 function deny(interaction, content) {
   return interaction.reply({ content, flags: MessageFlags.Ephemeral });
@@ -45,7 +47,7 @@ module.exports = {
     const updated = action === 'reason' ? await clansRepo.setSetting(clan.id, 'reason_required', !clan.reasonRequired) : clan;
 
     return interaction.editReply(
-      await renderClanPanel(updated, interaction.guild, { canManage: true, editing: action === 'channel' ? 'channel' : undefined }),
+      await renderClanPanel(updated, interaction.guild, { canManage: true, editing: MENU_ACTIONS.includes(action) ? action : undefined }),
     );
   },
 };
